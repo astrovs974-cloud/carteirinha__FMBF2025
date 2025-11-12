@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Carteirinhas Inteligente — Seguro & Salvo</title>
+
+<!-- libs -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+
+<style>
+:root{--primary:#0b5bd7;--muted:#6b7280;--bg:#f5f7fb}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;background:var(--bg);color:#111}
+#loginScreen{display:flex;align-items:center;justify-content:center;height:100vh}
+.login-box{background:#fff;padding:28px;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,0.08);width:92%;max-width:380px;text-align:center}
+.login-box h2{color:var(--primary);margin-bottom:14px}
+.login-box input{width:100%;padding:10px;margin-bottom:10px;border-radius:8px;border:1px solid #e6e9ee}
+.login-box button{width:100%;padding:10px;background:var(--primary);border:none;color:#fff;border-radius:8px;cursor:pointer}
+#errorMsg{color:#b91c1c;font-size:0.9rem;margin-bottom:8px}
+#appScreen{display:none;height:100vh;overflow:auto}
+header{background:var(--primary);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;position:relative}
+.container{max-width:1200px;margin:18px auto;padding:16px}
+.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.control{background:#fff;padding:10px;border-radius:8px;box-shadow:0 2px 8px rgba(12,24,40,0.06)}
+.small{font-size:0.85rem;color:var(--muted)}
+.btn{background:var(--primary);color:#fff;padding:8px 10px;border-radius:8px;border:0;cursor:pointer}
+.cards-grid{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:14px}
+.card{
+  width:8.6cm;
+  height:5.4cm;
+  position:relative;
+  border-radius:8px;
+  overflow:hidden;
+  box-shadow:0 6px 18px rgba(2,6,23,0.12);
+  background:linear-gradient(135deg,#f5f0e6,#e8dfd3);
+  display:flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 12px 6px;
+}
+.card .foto{
+  width:2.8cm;
+  height:3.2cm;
+  border-radius:6px;
+  object-fit:cover;
+  border:2px solid #fff;
+  margin-bottom: 8px;
+  background:#e5e7eb;
+}
+.card .logo-bottom{
+  position:absolute;
+  top:8px;
+  left:8px;
+  width:30%;
+  max-height:30%;
+  object-fit:contain;
+  opacity:0.95;
+}
+.card .content{text-align:center;width:100%}
+.card .content .nome{font-weight:700;font-size:13px;color:#a00000;margin-top:4px}
+.card .content .nascimento{font-size:12px;color:#6b4e0a;font-weight:700;margin-top:3px}
+.card .content .meta{font-size:11px;color:#770000;margin-top:3px;line-height:1.2}
+.card .content .meta b{color:#b22222}
+.card .content .meta .usuario{font-size:10px;color:#444;margin-top:2px;font-style:italic}
+.qr{position:absolute;bottom:6px;right:6px;width:1.8cm;height:1.8cm;background:#fff;border-radius:4px;padding:2px}
+.select-photo-btn{margin-top:4px;background:#b22222;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;transition:background 0.3s ease}
+.select-photo-btn:hover{background:#8b0000}
+@media print {.controls,.select-photo-btn,header button{display:none}.card{break-inside:avoid-page}}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginScreen">
+  <div class="login-box">
+    <h2>Entrar no Sistema</h2>
+    <div id="errorMsg"></div>
+    <input id="loginUser" type="text" placeholder="Usuário (FMBF)">
+    <input id="loginPass" type="password" placeholder="Senha (2143..2157)">
+    <button id="loginBtn">Entrar</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appScreen">
+  <header>
+    <h1 id="tituloApp">Carteirinhas Inteligente — válido até 31/07/2026</h1>
+    <div><button id="logoutBtn" class="btn" style="background:#ef4444">Sair</button></div>
+  </header>
+
+  <div class="container">
+    <div class="controls">
+      <div class="control">
+        <label class="small">Upload (CSV ou XLSX)</label><br>
+        <input id="fileInput" type="file" accept=".csv,.xlsx,.xls">
+      </div>
+
+      <div class="control">
+        <label class="small">Corporação</label><br>
+        <input id="corpName" class="input" placeholder="Ex: Banda Municipal"><br><br>
+        <label class="small">Logotipo (opcional)</label><br>
+        <input id="corpLogoBottom" type="file" accept="image/*">
+      </div>
+
+      <div class="control">
+        <button id="generateBtn" class="btn">Gerar Carteirinhas</button>
+        <button id="saveDataBtn" class="btn" style="background:#2563eb; margin-left:8px;">Salvar Dados</button>
+        <button id="printBtn" class="btn" style="background:#10b981; margin-left:8px;">Imprimir / PDF</button>
+      </div>
+    </div>
+
+    <div id="cards" class="cards-grid"></div>
+  </div>
+</div>
+
+<script type="module">
+// ====== FIREBASE CONFIG ======
+// Substitua caso queira usar outro projeto
+const firebaseConfig = {
+  apiKey: "AIzaSyAKT-SiQ6-p7ROpothnipMncoov1ucKvts",
+  authDomain: "bandas-carterinha.firebaseapp.com",
+  projectId: "bandas-carterinha",
+  storageBucket: "bandas-carterinha.appspot.com",
+  messagingSenderId: "16468257327",
+  appId: "1:16468257327:web:1c2b10365be67162d4f4da",
+  measurementId: "G-8SVJH1TTDR"
+};
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+import { getAnalytics } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-analytics.js";
+import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-storage.js";
+
+const app = initializeApp(firebaseConfig);
+try{ getAnalytics(app); }catch(e){}
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+// ====== DOM ======
+const loginScreen = document.getElementById('loginScreen');
+const appScreen = document.getElementById('appScreen');
+const loginBtn = document.getElementById('loginBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+const errorMsg = document.getElementById('errorMsg');
+const loginUser = document.getElementById('loginUser');
+const loginPass = document.getElementById('loginPass');
+
+const fileInput = document.getElementById('fileInput');
+const corpLogoBottom = document.getElementById('corpLogoBottom');
+const generateBtn = document.getElementById('generateBtn');
+const saveDataBtn = document.getElementById('saveDataBtn');
+const printBtn = document.getElementById('printBtn');
+const corpName = document.getElementById('corpName');
+const cards = document.getElementById('cards');
+const tituloApp = document.getElementById('tituloApp');
+
+// ====== Estado ======
+let rows = []; // array local de carteirinhas
+let logoDataURL = null;
+let currentPassword = null;
+let realtimeUnsub = null;
+
+// ====== Utilitários ======
+function tryParseDate(value){
+  if(!value) return null;
+  if(value instanceof Date) return value;
+  if(typeof value === "number"){
+    // Excel serial date
+    const d = new Date((value - 25569) * 86400 * 1000);
+    if(!isNaN(d)) return d;
+  }
+  if(typeof value === "string"){
+    const s = value.trim();
+    // dd/mm/yyyy
+    const ddmmyyyy = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+    const yyyymmdd = /^(\d{4})-(\d{2})-(\d{2})$/;
+    let m;
+    if(m = s.match(ddmmyyyy)){
+      return new Date(`${m[3]}-${m[2]}-${m[1]}`);
+    } else if(m = s.match(yyyymmdd)){
+      return new Date(s);
+    } else {
+      const d = new Date(s);
+      if(!isNaN(d)) return d;
+    }
+  }
+  return null;
+}
+function formatDateBR(d){
+  if(!d) return "";
+  if(typeof d === "string") d = tryParseDate(d);
+  if(!(d instanceof Date) || isNaN(d)) return "";
+  const day = String(d.getDate()).padStart(2,'0');
+  const month = String(d.getMonth()+1).padStart(2,'0');
+  const year = d.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+function safeStripCpf(v){
+  if(!v) return "";
+  const digits = String(v).replace(/\D/g,'');
+  return digits.length === 11 ? digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,"$1.$2.$3-$4") : v;
+}
+
+// detecção mais robusta de campos por header (aceita variações)
+function mapHeadersToFields(headers){
+  // headers: array de strings (originais)
+  // retorno: objeto com nomeDaColunaOriginal => fieldName (nome, cpf, nasc, photo)
+  const mapping = {};
+  headers.forEach(h => {
+    const key = String(h||'').toLowerCase().trim();
+    if(!key){ mapping[h] = null; return; }
+    // name
+    if(/(^nome$)|(^name$)|nome completo|nome_completo|full ?name|^nome|^nome$/i.test(key) || key.includes('nome')){ mapping[h] = 'nome'; return; }
+    // cpf / documento
+    if(key.includes('cpf') || key.includes('document') || key.includes('doc') || key.includes('documento')){ mapping[h] = 'cpf'; return; }
+    // birth / nasc
+    if(key.includes('nasc') || key.includes('birth') || key.includes('data') || key.includes('dt') || key.includes('birthday')){ mapping[h] = 'nasc'; return; }
+    // photo
+    if(key.includes('foto') || key.includes('imagem') || key.includes('image') || key.includes('photo') || key.includes('url')){ mapping[h] = 'photo'; return; }
+    // fallback: if header looks like a name (contains letters and space)
+    if(/[a-zA-Z\u00C0-\u017F]/.test(key) && key.split(' ').length >= 2){ mapping[h] = 'nome'; return; }
+    mapping[h] = null;
+  });
+  return mapping;
+}
+
+// ====== Gerar visual das carteirinhas ======
+function gerar(){
+  cards.innerHTML = '';
+  const corp = corpName.value.trim() || '-';
+  const placeholder = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+
+  rows.forEach((r,i) => {
+    const nome = r.nome || '-';
+    const cpf = safeStripCpf(r.cpf) || '-';
+    const nasc = r.nascDate ? formatDateBR(r.nascDate) : (r.nascRaw || '-');
+    const codigo = (corp && corp !== '-' ? corp.substring(0,4).toUpperCase() : 'UNKN') + '-' + String(i+1).padStart(4,'0');
+
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    if(logoDataURL){
+      const li = document.createElement('img'); li.src = logoDataURL; li.className = 'logo-bottom'; li.alt='logo';
+      li.onerror = () => { li.remove(); };
+      card.appendChild(li);
+    }
+
+    const fotoEl = document.createElement('img');
+    fotoEl.className = 'foto';
+    fotoEl.alt = nome;
+    const srcCandidate = r.photoURL || r.foto || r.imagem || placeholder;
+    fotoEl.src = srcCandidate;
+    fotoEl.onerror = () => { fotoEl.src = placeholder; };
+    card.appendChild(fotoEl);
+
+    const btn = document.createElement('button');
+    btn.className = 'select-photo-btn';
+    btn.textContent = 'Selecionar Foto';
+    btn.addEventListener('click', () => {
+      inputFoto.dataset.index = i;
+      inputFoto.click();
+    });
+    card.appendChild(btn);
+
+    const content = document.createElement('div');
+    content.className = 'content';
+    content.innerHTML = `<div class="nome">${nome}</div>
+      <div class="nascimento">Nascimento: ${nasc}</div>
+      <div class="meta">CPF: <b>${cpf}</b><br>${corp}<br><b>${codigo}</b><br><span class="usuario">Usuário: ${r._usuario || currentPassword || '-'}</span></div>`;
+    card.appendChild(content);
+
+    const qr = document.createElement('canvas'); qr.className = 'qr';
+    new QRious({ element: qr, value: `${nome}\nCPF:${cpf}\nNascimento:${nasc}\n${corp}\n${codigo}`, size: 90 });
+    card.appendChild(qr);
+
+    cards.appendChild(card);
+  });
+}
+
+// ====== input oculto para fotos ======
+const inputFoto = document.createElement('input');
+inputFoto.type = 'file';
+inputFoto.accept = 'image/*';
+inputFoto.style.display = 'none';
+document.body.appendChild(inputFoto);
+
+inputFoto.addEventListener('change', async (ev) => {
+  const idx = Number(inputFoto.dataset.index);
+  const file = ev.target.files[0];
+  if(isNaN(idx) || !file) return;
+  if(!currentPassword){ alert('Faça login antes de enviar fotos.'); inputFoto.value = ''; return; }
+
+  try{
+    const ext = (file.name.split('.').pop()||'jpg').toLowerCase();
+    const ref = sRef(storage, `photos/${currentPassword}/${Date.now()}_${idx}.${ext}`);
+    await uploadBytes(ref, file);
+    const url = await getDownloadURL(ref);
+
+    // atualiza apenas o índice no Firestore (merge das rows)
+    const docRef = doc(db, 'carteirinhas', String(currentPassword));
+    const snap = await getDoc(docRef);
+    let newRows = [];
+    if(snap.exists()){
+      const data = snap.data();
+      newRows = Array.isArray(data.rows) ? data.rows.slice() : rows.slice();
+    } else {
+      newRows = rows.slice();
+    }
+    // garante que o índice exista
+    while(newRows.length <= idx) newRows.push({ nome:'', cpf:'', nascRaw:'', nascDate:null, photoURL:null, _usuario: currentPassword });
+    // atualiza
+    newRows[idx].photoURL = url;
+    newRows[idx]._usuario = currentPassword;
+    await setDoc(docRef, { rows: newRows }, { merge: true });
+
+    // atualiza local e re-render
+    rows[idx].photoURL = url;
+    gerar();
+    alert('Foto enviada e salva!');
+  }catch(err){
+    console.error(err);
+    alert('Erro ao enviar foto: ' + (err.message || err));
+  } finally {
+    inputFoto.value = '';
+  }
+});
+
+// ====== salvar documento no Firestore (com upload do logo se houver) ======
+async function salvarDocumentoFirestore(){
+  if(!currentPassword) return alert('Faça login para salvar.');
+  try{
+    let logoURL = null;
+    if(logoDataURL && corpLogoBottom.files && corpLogoBottom.files[0]){
+      const f = corpLogoBottom.files[0];
+      const ext = (f.name.split('.').pop()||'png').toLowerCase();
+      const r = sRef(storage, `logos/${currentPassword}/logo.${ext}`);
+      const res = await fetch(logoDataURL);
+      const blob = await res.blob();
+      await uploadBytes(r, blob);
+      logoURL = await getDownloadURL(r);
+    }
+
+    // sanitize rows for save
+    const rowsToSave = rows.map(r => ({
+      nome: r.nome || '',
+      cpf: r.cpf || '',
+      nascRaw: r.nascRaw || '',
+      nascDate: r.nascDate ? (r.nascDate instanceof Date ? r.nascDate.toISOString() : r.nascDate) : null,
+      photoURL: r.photoURL || null,
+      _usuario: r._usuario || currentPassword || null
+    }));
+
+    const docRef = doc(db, 'carteirinhas', String(currentPassword));
+    const payload = {
+      corpName: corpName.value || '',
+      logoURL: logoURL || null,
+      rows: rowsToSave,
+      updatedAt: new Date().toISOString()
+    };
+
+    await setDoc(docRef, payload, { merge: true });
+
+    // quick verify
+    const verify = await getDoc(docRef);
+    if(verify.exists()){
+      console.log('Gravado em:', `carteirinhas/${currentPassword}`, verify.data());
+      alert('Dados salvos no Firebase com sucesso!');
+    } else {
+      alert('Dados enviados, mas não foi possível confirmar a gravação (ver console).');
+    }
+  }catch(err){
+    console.error(err);
+    alert('Erro ao salvar no Firebase: ' + (err.message || err));
+  }
+}
+
+// ====== carregar documento do Firestore e realtime ======
+async function startRealtimeForPassword(pw){
+  if(realtimeUnsub){ realtimeUnsub(); realtimeUnsub = null; }
+  currentPassword = String(pw);
+  const docRef = doc(db, 'carteirinhas', currentPassword);
+
+  try{
+    const snap = await getDoc(docRef);
+    if(snap.exists()){
+      const data = snap.data();
+      corpName.value = data.corpName || '';
+      if(data.logoURL) logoDataURL = data.logoURL;
+      rows = (data.rows || []).map(r => ({
+        nome: r.nome || '',
+        cpf: r.cpf || '',
+        nascRaw: r.nascRaw || '',
+        nascDate: r.nascDate ? tryParseDate(r.nascDate) : null,
+        photoURL: r.photoURL || null,
+        _usuario: r._usuario || currentPassword
+      }));
+    } else {
+      // deixa rows como está (possivelmente carregado da planilha)
+      rows = rows.map(r => ({ ...r, _usuario: r._usuario || currentPassword }));
+    }
+    gerar();
+  }catch(err){
+    console.error(err);
+    alert('Erro ao ler dados do Firebase: ' + (err.message || err));
+  }
+
+  try{
+    realtimeUnsub = onSnapshot(docRef, (snap) => {
+      if(!snap.exists()) return;
+      const data = snap.data();
+      corpName.value = data.corpName || corpName.value;
+      if(data.logoURL) logoDataURL = data.logoURL;
+      rows = (data.rows || []).map(r => ({
+        nome: r.nome || '',
+        cpf: r.cpf || '',
+        nascRaw: r.nascRaw || '',
+        nascDate: r.nascDate ? tryParseDate(r.nascDate) : null,
+        photoURL: r.photoURL || null,
+        _usuario: r._usuario || currentPassword
+      }));
+      gerar();
+    });
+  }catch(err){
+    console.warn('Não foi possível ativar realtime:', err && err.message);
+  }
+}
+
+// ====== LOGIN / LOGOUT ======
+const validPasses = (() => {
+  const arr = [];
+  for(let i=2143;i<=2157;i++) arr.push(String(i));
+  return arr;
+})();
+
+loginBtn.onclick = () => {
+  const user = (loginUser.value||'').trim();
+  const pass = (loginPass.value||'').trim();
+  if(!user || user.toUpperCase() !== 'FMBF'){
+    errorMsg.textContent = 'Usuário inválido (use FMBF).';
+    return;
+  }
+  if(!validPasses.includes(pass)){
+    errorMsg.textContent = 'Senha inválida (2143..2157).';
+    return;
+  }
+  errorMsg.textContent = '';
+  loginScreen.style.display = 'none';
+  appScreen.style.display = 'block';
+  tituloApp.textContent = `Carteirinhas — Usuário: ${user} | Senha: ${pass}`;
+  startRealtimeForPassword(pass);
+};
+
+logoutBtn.onclick = () => {
+  if(realtimeUnsub){ realtimeUnsub(); realtimeUnsub = null; }
+  currentPassword = null;
+  rows = [];
+  logoDataURL = null;
+  corpName.value = '';
+  cards.innerHTML = '';
+  loginUser.value = '';
+  loginPass.value = '';
+  loginScreen.style.display = 'flex';
+  appScreen.style.display = 'none';
+};
+
+// ====== parse de planilha (CSV/XLSX) com mapeamento robusto ======
+fileInput.onchange = async e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  try{
+    let parsedRows = [];
+    if(f.name.toLowerCase().endsWith('.csv')){
+      const txt = await f.text();
+      const parsed = Papa.parse(txt, { header: true, skipEmptyLines: true });
+      parsedRows = parsed.data;
+    } else {
+      const buf = await f.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      parsedRows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+    }
+
+    if(parsedRows.length === 0){
+      alert('Planilha vazia ou não foi possível ler.');
+      return;
+    }
+
+    // map headers
+    const headers = Object.keys(parsedRows[0]);
+    const map = mapHeadersToFields(headers);
+
+    // build normalized rows
+    rows = parsedRows.map(r => {
+      const out = { nome:'', cpf:'', nascRaw:'', nascDate:null, photoURL:null, _usuario: currentPassword };
+      for(const h of Object.keys(r)){
+        const field = map[h];
+        const val = r[h];
+        if(!field) continue;
+        if(field === 'nome') out.nome = String(val || '').trim();
+        if(field === 'cpf') out.cpf = String(val || '').trim();
+        if(field === 'nasc') { out.nascRaw = String(val || '').trim(); out.nascDate = tryParseDate(val); }
+        if(field === 'photo') out.photoURL = String(val || '').trim() || null;
+      }
+      return out;
+    });
+
+    alert('Arquivo carregado — clique em Gerar Carteirinhas');
+    gerar();
+  }catch(err){
+    console.error(err);
+    alert('Erro ao carregar planilha: ' + (err.message || err));
+  }
+};
+
+// ====== logo local ======
+corpLogoBottom.onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = ev => { logoDataURL = ev.target.result; gerar(); };
+  r.readAsDataURL(f);
+};
+
+// ====== botões ======
+generateBtn.onclick = () => {
+  if(rows.length === 0) return alert('Carregue uma planilha primeiro.');
+  rows = rows.map(r => ({ ...r, _usuario: currentPassword || r._usuario }));
+  gerar();
+};
+saveDataBtn.onclick = async () => { await salvarDocumentoFirestore(); };
+printBtn.onclick = () => window.print();
+
+</script>
+</body>
+</html>
